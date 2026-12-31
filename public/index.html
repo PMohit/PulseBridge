@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>PulseBridge | Clinical Intake &amp; FHIR Admin</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">PB</span>
+        <div>
+          <h1 class="brand-title">PulseBridge</h1>
+          <p class="brand-sub">HL7 v2 &amp; FHIR R4 Interoperability Console</p>
+        </div>
+      </div>
+      <div class="topbar-actions" id="topbar-actions" hidden>
+        <span class="user-pill" id="admin-email-badge"></span>
+        <button type="button" class="btn btn-secondary" id="logout-btn">Sign Out</button>
+      </div>
+    </header>
+
+    <main class="container">
+      <!-- Sign-in View -->
+      <section id="login-view" class="login-card" aria-labelledby="login-heading">
+        <h2 id="login-heading">Admin Sign In</h2>
+        <p class="muted">
+          Authenticate with your PulseBridge operator credentials to inspect live clinical intake
+          and alerts.
+        </p>
+
+        <form id="login-form" class="stack" novalidate>
+          <div class="field">
+            <label for="login-email">Email</label>
+            <input
+              id="login-email"
+              name="email"
+              type="email"
+              autocomplete="username"
+              required
+              placeholder="admin@pulsebridge.local"
+            />
+          </div>
+
+          <div class="field">
+            <label for="login-password">Password</label>
+            <input
+              id="login-password"
+              name="password"
+              type="password"
+              autocomplete="current-password"
+              required
+              placeholder="••••••••••••"
+            />
+          </div>
+
+          <p id="login-error" class="error-banner" role="alert" hidden></p>
+
+          <div class="row-actions">
+            <button type="submit" class="btn btn-primary">Sign In</button>
+            <button type="button" class="btn btn-ghost" id="fill-demo-btn">
+              Fill Local Dev Credentials
+            </button>
+          </div>
+        </form>
+
+        <p class="hint">
+          Default local credentials: <code>admin@pulsebridge.local</code> /
+          <code>PulseBridge!2026</code> (override via <code>ADMIN_EMAIL</code> &amp;
+          <code>ADMIN_PASSWORD</code>).
+        </p>
+      </section>
+
+      <!-- Authenticated Dashboard -->
+      <section id="dashboard-view" class="dashboard" hidden>
+        <div class="kpi-grid" aria-label="Clinical metrics">
+          <article class="kpi-card">
+            <span class="kpi-label">Patients</span>
+            <strong class="kpi-value" id="stat-patients">0</strong>
+          </article>
+          <article class="kpi-card">
+            <span class="kpi-label">Encounters</span>
+            <strong class="kpi-value" id="stat-encounters">0</strong>
+          </article>
+          <article class="kpi-card">
+            <span class="kpi-label">Observations</span>
+            <strong class="kpi-value" id="stat-observations">0</strong>
+          </article>
+          <article class="kpi-card">
+            <span class="kpi-label">Alerts (Critical)</span>
+            <strong class="kpi-value" id="stat-alerts">0 (0)</strong>
+          </article>
+        </div>
+
+        <div class="workspace-grid">
+          <!-- Live Intake Tester -->
+          <section class="panel" aria-labelledby="intake-heading">
+            <div class="panel-header">
+              <h2 id="intake-heading">Live Intake Simulator</h2>
+              <div class="tab-group" role="tablist" aria-label="Intake format">
+                <button
+                  type="button"
+                  class="tab-btn active"
+                  role="tab"
+                  aria-selected="true"
+                  data-format="fhir"
+                >
+                  FHIR R4 JSON
+                </button>
+                <button
+                  type="button"
+                  class="tab-btn"
+                  role="tab"
+                  aria-selected="false"
+                  data-format="hl7"
+                >
+                  HL7 v2 Message
+                </button>
+              </div>
+            </div>
+
+            <div class="stack">
+              <div class="row-actions">
+                <button type="button" class="btn btn-secondary" id="load-sample-btn">
+                  Load Sample Payload
+                </button>
+                <button type="button" class="btn btn-primary" id="submit-intake-btn">
+                  Send to Intake API
+                </button>
+              </div>
+
+              <label for="intake-payload" class="sr-only">Payload input</label>
+              <textarea
+                id="intake-payload"
+                rows="12"
+                spellcheck="false"
+                placeholder="Paste a FHIR R4 Bundle JSON or HL7 v2 message..."
+              ></textarea>
+
+              <p id="intake-error" class="error-banner" role="alert" hidden></p>
+
+              <div class="output-block">
+                <div class="output-header">
+                  <span>API Response</span>
+                  <span id="intake-status" class="status-tag">Idle</span>
+                </div>
+                <pre id="intake-response">Submit a payload to see normalized output and triggered alerts.</pre>
+              </div>
+            </div>
+          </section>
+
+          <!-- Live Clinical Alerts & Patients -->
+          <div class="stack">
+            <section class="panel" aria-labelledby="alerts-heading">
+              <div class="panel-header">
+                <h2 id="alerts-heading">Clinical Alerts</h2>
+                <button type="button" class="btn btn-ghost" id="refresh-btn">Refresh</button>
+              </div>
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th scope="col">Severity</th>
+                      <th scope="col">Patient</th>
+                      <th scope="col">Code</th>
+                      <th scope="col">Message</th>
+                    </tr>
+                  </thead>
+                  <tbody id="alerts-tbody">
+                    <tr>
+                      <td colspan="4" class="muted">No alerts recorded yet.</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </section>
+
+            <section class="panel" aria-labelledby="patients-heading">
+              <div class="panel-header">
+                <h2 id="patients-heading">Ingested Patients</h2>
+              </div>
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th scope="col">Patient ID</th>
+                      <th scope="col">Name</th>
+                      <th scope="col">DOB / Gender</th>
+                      <th scope="col">Obs</th>
+                      <th scope="col">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody id="patients-tbody">
+                    <tr>
+                      <td colspan="5" class="muted">No patients ingested yet.</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </section>
+
+            <section class="panel" id="detail-panel" hidden aria-labelledby="detail-heading">
+              <div class="panel-header">
+                <h2 id="detail-heading">Patient Record Detail</h2>
+                <button type="button" class="btn btn-ghost" id="close-detail-btn">Close</button>
+              </div>
+              <pre id="patient-detail-pre"></pre>
+            </section>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <script src="/app.js" defer></script>
+  </body>
+</html>
