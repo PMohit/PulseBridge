@@ -2,12 +2,12 @@
   "name": "pulsebridge",
   "version": "0.1.0",
   "description": "Clinical intake and HL7/FHIR R4 interoperability service with event-driven AWS workflows",
-  "main": "dist/src/server.js",
+  "main": "dist/server.js",
   "scripts": {
     "dev": "tsx watch src/server.ts",
     "worker": "tsx watch src/workers/sqsPoller.ts",
-    "start": "node dist/src/server.js",
-    "build": "tsc",
+    "start": "node dist/server.js",
+    "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",
     "test": "jest",
     "test:coverage": "jest --coverage"

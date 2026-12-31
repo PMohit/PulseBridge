@@ -178,18 +178,31 @@ Default local dev credentials (override via `ADMIN_EMAIL` / `ADMIN_PASSWORD` in 
 - **Email:** `admin@pulsebridge.local`
 - **Password:** `PulseBridge!2026`
 
-### 2. Run with PostgreSQL (Docker Compose)
+### 2. Run Full Stack with PostgreSQL & LocalStack (`SNS → SQS → Lambda`)
 
 ```bash
 docker compose up -d
-DATABASE_URL=postgresql://pulsebridge:pulsebridge@localhost:5432/pulsebridge npm run dev
+DATABASE_URL=postgresql://pulsebridge:pulsebridge@localhost:5432/pulsebridge \
+AWS_ENDPOINT_URL=http://localhost:4566 \
+AWS_REGION=us-east-1 \
+AWS_ACCESS_KEY_ID=test \
+AWS_SECRET_ACCESS_KEY=test \
+SNS_TOPIC_ARN=arn:aws:sns:us-east-1:000000000000:pulsebridge-observations \
+npm run dev
 ```
 
-### 3. Typecheck & Run Tests
+In a second terminal, start the local SQS worker bridging LocalStack SQS to the Lambda handler:
+
+```bash
+DATABASE_URL=postgresql://pulsebridge:pulsebridge@localhost:5432/pulsebridge npm run worker
+```
+
+### 3. Typecheck, Test & Production Build
 
 ```bash
 npm run typecheck
 npm test
+npm run build
 ```
 
 Test suites in [`tests/`](tests/):
@@ -198,6 +211,8 @@ Test suites in [`tests/`](tests/):
 - `tests/hl7Parser.test.ts` — HL7 v2 `MSH`/`PID`/`PV1`/`OBX` parsing & edge cases
 - `tests/vitalEvaluator.test.ts` — LOINC warning and critical vital threshold rules
 - `tests/api.test.ts` — Supertest API integration tests (auth, intake, alerts, 400/401 errors)
+- `tests/alertProcessor.test.ts` — SQS/SNS Lambda handler & partial batch failure reporting
+- `tests/snsPublisher.test.ts` — AWS SNS `PublishCommand` event publishing
 
 ---
 
@@ -205,8 +220,13 @@ Test suites in [`tests/`](tests/):
 
 ```text
 PulseBridge/
+├── .github/workflows/ci.yml         # GitHub Actions CI (typecheck, Jest coverage, build)
 ├── db/
 │   └── schema.sql                   # Normalized PostgreSQL schema & indexes
+├── infra/
+│   ├── ecs/task-definition.json     # AWS ECS Fargate task definition
+│   ├── k8s/deployment.yaml          # Kubernetes Deployment & ClusterIP Service
+│   └── localstack/init-aws.sh       # LocalStack SNS topic, SQS queue & DLQ bootstrap
 ├── public/
 │   ├── index.html                   # Admin Console UI
 │   ├── styles.css
@@ -214,6 +234,9 @@ PulseBridge/
 ├── src/
 │   ├── alerts/vitalEvaluator.ts     # LOINC vital threshold evaluation
 │   ├── auth/jwtAuth.ts              # Timing-safe login & JWT middleware
+│   ├── events/
+│   │   └── clinicalEventPublisher.ts # AWS SNS event publisher
+│   ├── lambdas/alertProcessor.ts    # AWS Lambda SQS vital-alert handler
 │   ├── mappers/fhirMapper.ts        # FHIR R4 Bundle -> internal model
 │   ├── models/
 │   │   ├── clinical.ts              # Canonical domain interfaces
@@ -224,12 +247,15 @@ PulseBridge/
 │   ├── routes/
 │   │   ├── authRoutes.ts
 │   │   └── intakeRoutes.ts
+│   ├── workers/sqsPoller.ts         # Local SQS -> Lambda bridge for LocalStack
 │   ├── app.ts                       # Express app factory
 │   └── server.ts                    # Server entrypoint
 ├── tests/                           # Jest unit & Supertest integration suites
-├── docker-compose.yml               # PostgreSQL 16 local service
+├── Dockerfile                       # Multi-stage production container build
+├── docker-compose.yml               # PostgreSQL 16 + LocalStack (SNS/SQS)
 ├── jest.config.cjs
 ├── package.json
+├── tsconfig.build.json
 └── tsconfig.json
 ```
 
@@ -241,4 +267,6 @@ PulseBridge/
 - [x] **Phase 2:** HL7 v2 parser, FHIR Bundle mapper, LOINC vital alert evaluator, and unit tests
 - [x] **Phase 3:** Express REST API, JWT admin auth, PostgreSQL repository, Live Admin Console, and Supertest integration tests
 - [x] **Phase 4:** Event-driven AWS `SNS → SQS → Lambda` alert worker (with LocalStack in `docker-compose.yml`)
-- [ ] **Phase 5:** Production `Dockerfile`, ECS Fargate task definition, and GitHub Actions CI pipeline
+- [x] **Phase 5:** Production `Dockerfile`, ECS Fargate & Kubernetes manifests, and GitHub Actions CI pipeline
+
+
