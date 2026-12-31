@@ -6,7 +6,25 @@ PulseBridge ingests heterogeneous healthcare payloads (**FHIR R4** JSON Bundles 
 
 ---
 
-## System Architecture
+## AWS Production Architecture
+
+![PulseBridge AWS Cloud-Native Architecture](docs/aws-architecture.svg)
+
+| AWS Service | Role in PulseBridge | Local Dev / Repo Mapping |
+| :--- | :--- | :--- |
+| **API Gateway** | TLS termination, routing, and `/health` probes | [`src/app.ts`](src/app.ts) |
+| **ECS Fargate (`awsvpc`)** | Serverless container hosting for `pulsebridge-api` | [`Dockerfile`](Dockerfile), [`infra/ecs/task-definition.json`](infra/ecs/task-definition.json) |
+| **Amazon ECR** | Container image registry updated by GitHub Actions | [`.github/workflows/ci.yml`](.github/workflows/ci.yml) |
+| **Amazon SNS** | Publishes `OBSERVATION_RECORDED` domain events | [`src/events/clinicalEventPublisher.ts`](src/events/clinicalEventPublisher.ts) |
+| **Amazon SQS + DLQ** | Decoupled buffering & retry (`maxReceiveCount: 3`) | [`infra/localstack/init-aws.sh`](infra/localstack/init-aws.sh) |
+| **AWS Lambda** | Batch-evaluates SQS observation events (`batchItemFailures`) | [`src/lambdas/alertProcessor.ts`](src/lambdas/alertProcessor.ts) |
+| **Amazon RDS (PostgreSQL 16)** | Transactional persistence for patients, encounters, observations, alerts | [`db/schema.sql`](db/schema.sql) |
+| **AWS Secrets Manager** | Injects `DATABASE_URL`, `JWT_SECRET`, and admin credentials | [`infra/ecs/task-definition.json`](infra/ecs/task-definition.json) |
+| **Amazon CloudWatch** | Aggregates structured JSON logs from Fargate & Lambda | [`src/lambdas/alertProcessor.ts`](src/lambdas/alertProcessor.ts) |
+
+---
+
+## Application Component Architecture
 
 ```mermaid
 flowchart LR
@@ -223,6 +241,8 @@ PulseBridge/
 ├── .github/workflows/ci.yml         # GitHub Actions CI (typecheck, Jest coverage, build)
 ├── db/
 │   └── schema.sql                   # Normalized PostgreSQL schema & indexes
+├── docs/
+│   └── aws-architecture.svg         # AWS Cloud-Native Architecture diagram
 ├── infra/
 │   ├── ecs/task-definition.json     # AWS ECS Fargate task definition
 │   ├── k8s/deployment.yaml          # Kubernetes Deployment & ClusterIP Service
