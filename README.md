@@ -150,6 +150,37 @@ erDiagram
 
 ---
 
+## Architecture Tradeoffs
+
+| Comparison | Choice Made | Why This Wins Here | When the Alternative Wins |
+| :--- | :--- | :--- | :--- |
+| **AWS Lambda vs. ECS Worker** *(for `alertProcessor`)* | **AWS Lambda** triggered by SQS | Vital evaluation is bursty and takes milliseconds; Lambda scales from `0` to parallel batches with zero idle cost, built-in SQS polling, and partial batch failure reporting (`batchItemFailures`). | Long-running workers (>15 min), heavy in-memory ML models, or steady high-volume streams where a warm ECS/BullMQ worker is cheaper. |
+| **ECS Fargate vs. EC2 / Lambda** *(for `pulsebridge-api`)* | **ECS Fargate** | Avoids API cold starts for the Admin Console and HTTP webhooks, uses the exact same `Dockerfile` across local/Fargate/EKS, and removes EC2 OS patching and node capacity management. | Lambda wins for ultra-low-traffic APIs wanting pay-per-request; EC2 wins when you need GPU instances, custom kernel tuning, or Reserved Instance savings at constant high load. |
+| **SNS → SQS + DLQ vs. Synchronous Alerting** | **Async Pub/Sub + Queue** | Keeps `POST /api/intake/*` fast and resilient if downstream alert channels slow down; `maxReceiveCount: 3` + DLQ isolates poison messages without blocking healthy traffic. | Strictly synchronous workflows where the caller requires downstream side effects to complete before receiving HTTP `201`. |
+
+---
+
+## High Availability, Auto Scaling & Failure Handling
+
+PulseBridge is built to be **stateless** so compute instances can fail, restart, or scale horizontally without losing sessions or dropping clinical traffic:
+
+```mermaid
+flowchart LR
+    Client["EHR / Admin Client"] -->|"Single Stable URL (HTTPS)"| ALB["API Gateway / Load Balancer"]
+    ALB -->|"GET /health fails (Drained)"| T1["Container / EC2 A (Crashed)"]
+    ALB -->|"Healthy Traffic Routed"| T2["Container / EC2 B (AZ-2)"]
+    ASG["ECS Auto Scaling / K8s HPA"] -.->|"Replaces Unhealthy & Scales on CPU/Load"| T3["New Container C"]
+    T2 -->|"Pre-Signed S3 URL (60s Expiry)"| S3[("Amazon S3 (Large Attachments)")]
+    T2 -->|"Stateless JWT + RDS Pool"| RDS[("Amazon RDS PostgreSQL")]
+```
+
+- **Zero-Downtime Instance Failover:** Clients connect to a single stable load-balancer/DNS endpoint rather than an instance IP. Readiness/liveness probes (`GET /health` in [`Dockerfile`](Dockerfile) and [`infra/k8s/deployment.yaml`](infra/k8s/deployment.yaml) with `replicas: 2`) detect a crashed container/EC2 host, drain it from the target group, route traffic to healthy Multi-AZ peers, and auto-replace the failed instance.
+- **Stateless Horizontal Auto Scaling:** Because [`jwtAuth.ts`](src/auth/jwtAuth.ts) verifies signed JWTs without in-memory session state and [`PostgresClinicalRepository`](src/repositories/clinicalRepository.ts) persists all state in RDS using idempotent `external_id` upserts, any replica can serve any request as ECS Service Auto Scaling or Kubernetes HPA scales out.
+- **Pre-Signed S3 URLs (Large Payloads):** For large clinical PDFs or DICOM attachments in production, the API stays off the binary data path by issuing pre-signed S3 URLs (e.g., 60–300s expiry) so clients upload/download directly with S3—preventing event-loop blocking or container OOM crashes.
+- **Queue Isolation & Partial Batch Retries:** In [`alertProcessor.ts`](src/lambdas/alertProcessor.ts), `batchItemFailures` ensures a single malformed SQS record is retried up to `maxReceiveCount: 3` and routed to `pulsebridge-alerts-dlq` without failing healthy clinical records in the same batch.
+
+---
+
 ## Supported LOINC Vital Rules
 
 Implemented in [`src/alerts/vitalEvaluator.ts`](src/alerts/vitalEvaluator.ts):
