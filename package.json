@@ -1,0 +1,21 @@
+{
+  "name": "pulsebridge",
+  "version": "0.1.0",
+  "description": "Clinical intake and HL7/FHIR R4 interoperability service with event-driven AWS workflows",
+  "main": "dist/index.js",
+  "scripts": {
+    "build": "tsc --noEmit",
+    "test": "jest",
+    "test:coverage": "jest --coverage"
+  },
+  "dependencies": {
+    "zod": "^3.23.8"
+  },
+  "devDependencies": {
+    "@types/jest": "^29.5.12",
+    "@types/node": "^20.14.0",
+    "jest": "^29.7.0",
+    "ts-jest": "^29.2.5",
+    "typescript": "^5.5.4"
+  }
+}
