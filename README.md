@@ -6,6 +6,16 @@ PulseBridge ingests heterogeneous healthcare payloads (**FHIR R4** JSON Bundles 
 
 ---
 
+## UI Preview
+
+**1. Clinical Dashboard — FHIR R4 Intake, Live KPIs & Alert Monitoring**
+![PulseBridge Next.js Admin Console](docs/ui-preview.png)
+
+**2. HL7 v2 `ORU^R01` Parsing & Normalized Patient Record Detail**
+![PulseBridge HL7 v2 and Patient Detail](docs/ui-hl7-detail.png)
+
+---
+
 ## AWS Production Architecture
 
 ![PulseBridge AWS Cloud-Native Architecture](docs/aws-architecture.svg)
@@ -277,7 +287,9 @@ PulseBridge/
 ├── db/
 │   └── schema.sql                   # Normalized PostgreSQL schema & indexes
 ├── docs/
-│   └── aws-architecture.svg         # AWS Cloud-Native Architecture diagram
+│   ├── aws-architecture.svg         # AWS Cloud-Native Architecture diagram
+│   ├── ui-preview.png               # Next.js Admin Console (FHIR R4 & Alerts)
+│   └── ui-hl7-detail.png            # HL7 v2 Intake & Patient Record Inspector
 ├── infra/
 │   ├── ecs/task-definition.json     # AWS ECS Fargate task definition
 │   ├── k8s/deployment.yaml          # Kubernetes Deployment & ClusterIP Service
