@@ -34,6 +34,7 @@ export interface SaveIntakeResult {
 
 export interface ClinicalRepository {
   saveIntake(bundle: NormalizedIntakeBundle, alerts: ClinicalAlert[]): Promise<SaveIntakeResult>;
+  saveAlerts(alerts: ClinicalAlert[]): Promise<void>;
   listPatients(): Promise<PatientRecordSummary[]>;
   getPatientDetail(externalId: string): Promise<PatientDetail | null>;
   listAlerts(): Promise<ClinicalAlert[]>;
@@ -55,13 +56,18 @@ export class InMemoryClinicalRepository implements ClinicalRepository {
       this.observations.set(obs.externalId, obs);
     }
 
+    await this.saveAlerts(alerts);
+
+    return { bundle, alerts };
+  }
+
+  async saveAlerts(alerts: ClinicalAlert[]): Promise<void> {
+    if (alerts.length === 0) return;
     const incomingObsIds = new Set(alerts.map((a) => a.observationExternalId));
     this.alerts = [
       ...alerts,
       ...this.alerts.filter((existing) => !incomingObsIds.has(existing.observationExternalId)),
     ];
-
-    return { bundle, alerts };
   }
 
   async listPatients(): Promise<PatientRecordSummary[]> {
@@ -191,6 +197,38 @@ export class PostgresClinicalRepository implements ClinicalRepository {
 
       await client.query("COMMIT");
       return { bundle, alerts };
+    } catch (err) {
+      await client.query("ROLLBACK");
+      throw err;
+    } finally {
+      client.release();
+    }
+  }
+
+  async saveAlerts(alerts: ClinicalAlert[]): Promise<void> {
+    if (alerts.length === 0) return;
+    const client = await this.pool.connect();
+    try {
+      await client.query("BEGIN");
+      for (const alert of alerts) {
+        const res = await client.query<{ obs_id: string; patient_id: string }>(
+          `SELECT o.id AS obs_id, o.patient_id
+           FROM observations o
+           JOIN patients p ON p.id = o.patient_id
+           WHERE o.external_id = $1 AND p.external_id = $2`,
+          [alert.observationExternalId, alert.patientExternalId],
+        );
+        if (res.rows.length === 0) continue;
+
+        const { obs_id: obsDbId, patient_id: patientDbId } = res.rows[0];
+        await client.query(`DELETE FROM clinical_alerts WHERE observation_id = $1`, [obsDbId]);
+        await client.query(
+          `INSERT INTO clinical_alerts (observation_id, patient_id, code, severity, message)
+           VALUES ($1, $2, $3, $4, $5)`,
+          [obsDbId, patientDbId, alert.code, alert.severity, alert.message],
+        );
+      }
+      await client.query("COMMIT");
     } catch (err) {
       await client.query("ROLLBACK");
       throw err;

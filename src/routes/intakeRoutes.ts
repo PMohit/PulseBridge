@@ -1,6 +1,10 @@
 import { Router } from "express";
 import { z } from "zod";
 import { evaluateObservationAlerts } from "../alerts/vitalEvaluator";
+import {
+  ClinicalEventPublisher,
+  NoopClinicalEventPublisher,
+} from "../events/clinicalEventPublisher";
 import { IntakeValidationError, normalizeFhirBundle } from "../mappers/fhirMapper";
 import { FhirBundleSchema } from "../models/fhir";
 import { parseHl7Message } from "../parsers/hl7Parser";
@@ -10,7 +14,10 @@ const Hl7IntakeSchema = z.object({
   message: z.string().min(1, "HL7 message string is required"),
 });
 
-export function createIntakeRouter(repo: ClinicalRepository): Router {
+export function createIntakeRouter(
+  repo: ClinicalRepository,
+  publisher: ClinicalEventPublisher = new NoopClinicalEventPublisher(),
+): Router {
   const router = Router();
 
   router.post("/intake/fhir", async (req, res) => {
@@ -27,7 +34,10 @@ export function createIntakeRouter(repo: ClinicalRepository): Router {
       const normalized = normalizeFhirBundle(parsed.data);
       const alerts = normalized.observations.flatMap(evaluateObservationAlerts);
       const saved = await repo.saveIntake(normalized, alerts);
-      res.status(201).json(saved);
+      await Promise.all(
+        normalized.observations.map((obs) => publisher.publishObservationRecorded(obs)),
+      );
+      res.status(201).json({ ...saved, publishedEvents: normalized.observations.length });
     } catch (err) {
       if (err instanceof IntakeValidationError) {
         res.status(400).json({ error: err.message });
@@ -48,7 +58,10 @@ export function createIntakeRouter(repo: ClinicalRepository): Router {
       const normalized = parseHl7Message(parsed.data.message);
       const alerts = normalized.observations.flatMap(evaluateObservationAlerts);
       const saved = await repo.saveIntake(normalized, alerts);
-      res.status(201).json(saved);
+      await Promise.all(
+        normalized.observations.map((obs) => publisher.publishObservationRecorded(obs)),
+      );
+      res.status(201).json({ ...saved, publishedEvents: normalized.observations.length });
     } catch (err) {
       if (err instanceof IntakeValidationError) {
         res.status(400).json({ error: err.message });

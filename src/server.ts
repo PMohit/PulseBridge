@@ -2,6 +2,11 @@ import { Pool } from "pg";
 import { createApp } from "./app";
 import { getConfiguredAdminCredentials } from "./auth/jwtAuth";
 import {
+  ClinicalEventPublisher,
+  NoopClinicalEventPublisher,
+  SnsClinicalEventPublisher,
+} from "./events/clinicalEventPublisher";
+import {
   ClinicalRepository,
   InMemoryClinicalRepository,
   PostgresClinicalRepository,
@@ -10,6 +15,7 @@ import {
 async function start(): Promise<void> {
   const port = Number(process.env.PORT || 4000);
   const databaseUrl = process.env.DATABASE_URL;
+  const snsTopicArn = process.env.SNS_TOPIC_ARN;
 
   let repo: ClinicalRepository;
   let storageMode: string;
@@ -24,12 +30,27 @@ async function start(): Promise<void> {
     storageMode = "In-Memory (set DATABASE_URL for PostgreSQL)";
   }
 
-  const app = createApp(repo);
+  let publisher: ClinicalEventPublisher;
+  let eventMode: string;
+
+  if (snsTopicArn) {
+    publisher = new SnsClinicalEventPublisher({
+      topicArn: snsTopicArn,
+      endpoint: process.env.AWS_ENDPOINT_URL,
+    });
+    eventMode = `AWS SNS (${snsTopicArn})`;
+  } else {
+    publisher = new NoopClinicalEventPublisher();
+    eventMode = "Disabled (set SNS_TOPIC_ARN for SNS -> SQS events)";
+  }
+
+  const app = createApp(repo, publisher);
   const creds = getConfiguredAdminCredentials();
 
   app.listen(port, () => {
     console.log(`PulseBridge server running on http://localhost:${port}`);
     console.log(`Storage mode: ${storageMode}`);
+    console.log(`Event bus:    ${eventMode}`);
     console.log(`Admin login:  ${creds.email} / ${creds.password}`);
   });
 }
