@@ -31,3 +31,7 @@ jobs:
 
       - name: Build production bundle
         run: npm run build
+
+      - name: Install & build Next.js frontend
+        working-directory: web
+        run: npm install && npm run typecheck && npm run build

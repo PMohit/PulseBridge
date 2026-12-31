@@ -217,12 +217,16 @@ Implemented in [`src/alerts/vitalEvaluator.ts`](src/alerts/vitalEvaluator.ts):
 ### 1. Install & Run Locally (In-Memory Mode)
 
 ```bash
+# Terminal 1: Express API (:4000)
 npm install
 cp .env.example .env
 npm run dev
+
+# Terminal 2: Next.js Admin Console (:3000, proxies /api/* -> :4000)
+cd web && npm install && npm run dev
 ```
 
-Open **`http://localhost:4000`** to access the **Live Admin Console**.
+Open **`http://localhost:3000`** to access the **Next.js Admin Console**.
 Default local dev credentials (override via `ADMIN_EMAIL` / `ADMIN_PASSWORD` in `.env`):
 - **Email:** `admin@pulsebridge.local`
 - **Password:** `PulseBridge!2026`
@@ -278,10 +282,9 @@ PulseBridge/
 │   ├── ecs/task-definition.json     # AWS ECS Fargate task definition
 │   ├── k8s/deployment.yaml          # Kubernetes Deployment & ClusterIP Service
 │   └── localstack/init-aws.sh       # LocalStack SNS topic, SQS queue & DLQ bootstrap
-├── public/
-│   ├── index.html                   # Admin Console UI
-│   ├── styles.css
-│   └── app.js
+├── web/                             # Next.js 14 (App Router + TypeScript) Admin Console
+│   ├── next.config.mjs              # Proxies /api/* & /health -> Express API
+│   └── src/app/page.tsx
 ├── src/
 │   ├── alerts/vitalEvaluator.ts     # LOINC vital threshold evaluation
 │   ├── auth/jwtAuth.ts              # Timing-safe login & JWT middleware
